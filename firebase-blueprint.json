@@ -1,0 +1,260 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User workspace preferences and display metadata (non-PII).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "theme": { "type": "string", "enum": ["dark", "light", "auto"] },
+        "showSampleProject": { "type": "boolean" },
+        "starredProjectIds": { "type": "array", "description": "Up to 50 starred project IDs" },
+        "notificationPrefs": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "theme", "showSampleProject", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII document for user email.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "updatedAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "In-app real-time notification for a user.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "taskId": { "type": "string", "maxLength": 128 },
+        "type": { "type": "string", "enum": ["assigned", "mentioned", "comment", "due_soon", "invited"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "recipientUid", "actorId", "actorName", "projectId", "type", "title", "message", "read", "createdAt"]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "Collaborative project workspace.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "color": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "icon": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "deadline": { "type": "string", "maxLength": 40 },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "archived": { "type": "boolean" },
+        "members": { "type": "object" },
+        "memberIds": { "type": "array", "description": "Bounded list of member UIDs (<= 50)" },
+        "memberProfiles": { "type": "object" },
+        "taskCounts": { "type": "object" },
+        "shareToken": { "type": "string", "maxLength": 128 },
+        "acceptedInviteId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "description", "color", "icon", "ownerId", "archived", "members", "memberIds", "memberProfiles", "taskCounts", "createdAt", "updatedAt"]
+    },
+    "Column": {
+      "title": "Column",
+      "description": "Kanban board column inside a project.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "order": { "type": "number" },
+        "wipLimit": { "type": "number" },
+        "isDoneColumn": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "projectId", "title", "order", "isDoneColumn", "createdAt", "updatedAt"]
+    },
+    "Task": {
+      "title": "Task",
+      "description": "Project task card with subtasks, assignees, dependencies, recurrence, and time tracking.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "columnId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 5000 },
+        "priority": { "type": "string", "enum": ["Low", "Medium", "High", "Urgent"] },
+        "order": { "type": "number" },
+        "assignees": { "type": "array", "description": "Up to 15 assignee UIDs" },
+        "labels": { "type": "array", "description": "Up to 10 label names" },
+        "startDate": { "type": "string", "maxLength": 40 },
+        "dueDate": { "type": "string", "maxLength": 40 },
+        "subtasks": { "type": "array", "description": "Up to 30 subtask objects" },
+        "estimatedMinutes": { "type": "number" },
+        "commentCount": { "type": "number" },
+        "attachmentCount": { "type": "number" },
+        "attachments": { "type": "array", "description": "Up to 10 attachment metadata objects" },
+        "coverColor": { "type": "string", "maxLength": 20 },
+        "recurrence": { "type": "string", "enum": ["none", "daily", "weekly", "monthly"] },
+        "blockedBy": { "type": "array", "description": "Up to 10 blocking task IDs" },
+        "trackedSeconds": { "type": "number" },
+        "timerRunningSince": { "type": "string", "maxLength": 40 },
+        "creatorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "completedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "projectId", "columnId", "status", "title", "description", "priority", "order", "assignees", "labels", "subtasks", "commentCount", "attachmentCount", "creatorId", "createdAt", "updatedAt"]
+    },
+    "Comment": {
+      "title": "Comment",
+      "description": "Comment on a task with mentions and emoji reactions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "taskId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "authorPhoto": { "type": "string", "maxLength": 500 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "mentions": { "type": "array", "description": "Up to 10 mentioned UIDs" },
+        "reactions": { "type": "object" },
+        "edited": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "projectId", "taskId", "authorId", "authorName", "body", "mentions", "reactions", "edited", "createdAt", "updatedAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Immutable audit log entry for project and task mutations.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "taskId": { "type": "string", "maxLength": 128 },
+        "actorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "actorPhoto": { "type": "string", "maxLength": 500 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "details": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "projectId", "actorId", "actorName", "action", "details", "createdAt"]
+    },
+    "Invite": {
+      "title": "Invite",
+      "description": "Project invitation record with optional expiry for email or link sharing.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "invitedEmail": { "type": "string", "maxLength": 160 },
+        "role": { "type": "string", "enum": ["Admin", "Member", "Viewer"] },
+        "invitedBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "invitedByName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "status": { "type": "string", "enum": ["pending", "accepted", "revoked"] },
+        "expiresAt": { "type": "string", "maxLength": 40 },
+        "expiresAtMs": { "type": "number" },
+        "acceptedBy": { "type": "string", "maxLength": 128 },
+        "acceptedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "projectId", "projectName", "invitedEmail", "role", "invitedBy", "invitedByName", "status", "createdAt"]
+    },
+    "Presence": {
+      "title": "Presence",
+      "description": "Active viewer presence indicator on a project board.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "lastActiveAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "lastActiveAt"]
+    },
+    "SharedBoard": {
+      "title": "SharedBoard",
+      "description": "Sanitized read-only public snapshot of a project board keyed by high-entropy token.",
+      "type": "object",
+      "properties": {
+        "token": { "type": "string", "minLength": 20, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "projectDescription": { "type": "string", "maxLength": 1000 },
+        "projectColor": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "enabled": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "columns": { "type": "array", "description": "Up to 30 sanitized column summaries" },
+        "tasks": { "type": "array", "description": "Up to 150 sanitized task summaries" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["token", "projectId", "projectName", "projectDescription", "projectColor", "enabled", "createdBy", "columns", "tasks", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User workspace profile and preferences."
+    },
+    "/users/{uid}/private/info": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Isolated PII email storage owned strictly by uid."
+    },
+    "/users/{uid}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Real-time notifications scoped to recipient uid."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "Project metadata, RBAC member map, shareToken, and denormalized task counters."
+    },
+    "/projects/{projectId}/columns/{columnId}": {
+      "schema": { "$ref": "#/entities/Column" },
+      "description": "Board columns ordered by index with optional WIP limits."
+    },
+    "/projects/{projectId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/Task" },
+      "description": "Project tasks across columns."
+    },
+    "/projects/{projectId}/tasks/{taskId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/Comment" },
+      "description": "Task comments with mentions and reactions."
+    },
+    "/projects/{projectId}/activity/{activityId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Append-only project and task activity feed."
+    },
+    "/projects/{projectId}/invites/{inviteId}": {
+      "schema": { "$ref": "#/entities/Invite" },
+      "description": "Project membership invitations with optional expiry."
+    },
+    "/projects/{projectId}/presence/{uid}": {
+      "schema": { "$ref": "#/entities/Presence" },
+      "description": "Active project board viewer presence."
+    },
+    "/sharedBoards/{shareToken}": {
+      "schema": { "$ref": "#/entities/SharedBoard" },
+      "description": "Read-only board snapshots accessed strictly by unguessable shareToken."
+    }
+  }
+}

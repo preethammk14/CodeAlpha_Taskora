@@ -1,0 +1,101 @@
+/**
+ * Security Rules Verification Suite (Dirty Dozen Adversarial Payloads)
+ * Intended for execution against the Firebase Emulator Suite (@firebase/rules-unit-testing).
+ */
+
+export const DIRTY_DOZEN_PAYLOADS = [
+  {
+    name: '1. Unverified User Write',
+    path: 'projects/proj_1',
+    operation: 'create',
+    auth: { uid: 'u1', email_verified: false },
+    data: { id: 'proj_1', name: 'Test', ownerId: 'u1' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '2. Shadow Field Injection on Create',
+    path: 'projects/proj_1/tasks/task_1',
+    operation: 'create',
+    auth: { uid: 'u1', email_verified: true },
+    data: { id: 'task_1', projectId: 'proj_1', title: 'Legit', isAdminApproved: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '3. Shadow Field Injection on Update (Immutable Creator)',
+    path: 'projects/proj_1/tasks/task_1',
+    operation: 'update',
+    auth: { uid: 'u1', email_verified: true },
+    data: { creatorId: 'hijacked_uid' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '4. Viewer Mutation',
+    path: 'projects/proj_1/tasks/task_2',
+    operation: 'create',
+    auth: { uid: 'viewer_uid', email_verified: true },
+    data: { id: 'task_2', projectId: 'proj_1', title: 'Viewer Task' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '5. Member Privilege Escalation',
+    path: 'projects/proj_1',
+    operation: 'update',
+    auth: { uid: 'member_uid', email_verified: true },
+    data: { members: { owner_uid: 'Owner', member_uid: 'Admin' } },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '6. Cross-Author Comment Edit',
+    path: 'projects/proj_1/tasks/task_1/comments/c1',
+    operation: 'update',
+    auth: { uid: 'member_2', email_verified: true },
+    data: { body: 'Edited by someone else' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '7. PII Cross-Read',
+    path: 'users/user_b/private/info',
+    operation: 'get',
+    auth: { uid: 'user_a', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '8. Blanket Query Scraping',
+    path: 'projects',
+    operation: 'list',
+    auth: { uid: 'outsider', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '9. ID Poisoning',
+    path: `projects/proj_1/tasks/${'a'.repeat(200)}`,
+    operation: 'create',
+    auth: { uid: 'u1', email_verified: true },
+    data: { id: 'a'.repeat(200), title: 'Too long' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '10. Timestamp Spoofing',
+    path: 'projects/proj_1/tasks/task_3',
+    operation: 'create',
+    auth: { uid: 'u1', email_verified: true },
+    data: { id: 'task_3', createdAt: '2020-01-01T00:00:00Z' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '11. Unbounded Array Exhaustion',
+    path: 'projects/proj_1/tasks/task_4',
+    operation: 'create',
+    auth: { uid: 'u1', email_verified: true },
+    data: { id: 'task_4', labels: Array.from({ length: 25 }, (_, i) => `tag_${i}`) },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '12. Self-Join Without Invite',
+    path: 'projects/proj_1',
+    operation: 'update',
+    auth: { uid: 'outsider', email_verified: true },
+    data: { memberIds: ['owner_uid', 'outsider'] },
+    expected: 'PERMISSION_DENIED',
+  },
+];

@@ -1,0 +1,575 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Primitives & Helpers
+    // -------------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isVerifiedOwner(uid) {
+      return isVerifiedUser() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'preethammk1409@gmail.com';
+    }
+
+    // Project Master Gate Helpers
+    function projectPath(projectId) {
+      return /databases/$(database)/documents/projects/$(projectId);
+    }
+
+    function projectExists(projectId) {
+      return exists(projectPath(projectId));
+    }
+
+    function projectData(projectId) {
+      return get(projectPath(projectId)).data;
+    }
+
+    function isProjectMember(projectId) {
+      return isSignedIn() && projectExists(projectId) && (request.auth.uid in projectData(projectId).members);
+    }
+
+    function projectRole(projectId) {
+      return projectData(projectId).members[request.auth.uid];
+    }
+
+    function isProjectAdminOrOwner(projectId) {
+      return isVerifiedUser() && isProjectMember(projectId) && (projectRole(projectId) == 'Owner' || projectRole(projectId) == 'Admin');
+    }
+
+    function isProjectEditor(projectId) {
+      return isVerifiedUser() && isProjectMember(projectId) && (
+        projectRole(projectId) == 'Owner' ||
+        projectRole(projectId) == 'Admin' ||
+        projectRole(projectId) == 'Member'
+      );
+    }
+
+    function isInviteNotExpired(invData) {
+      return !('expiresAtMs' in invData) || (invData.expiresAtMs is number && request.time.toMillis() < invData.expiresAtMs);
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'theme', 'showSampleProject', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'theme', 'showSampleProject', 'starredProjectIds', 'notificationPrefs', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && data.theme in ['dark', 'light', 'auto']
+        && data.showSampleProject is bool
+        && (!('starredProjectIds' in data) || (data.starredProjectIds is list && data.starredProjectIds.size() <= 50 && (data.starredProjectIds.size() == 0 || data.starredProjectIds[0] is string)))
+        && (!('notificationPrefs' in data) || data.notificationPrefs is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data) {
+      return data.keys().hasAll(['uid', 'email', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['id', 'recipientUid', 'actorId', 'actorName', 'projectId', 'type', 'title', 'message', 'read', 'createdAt'])
+        && data.keys().hasOnly(['id', 'recipientUid', 'actorId', 'actorName', 'projectId', 'taskId', 'type', 'title', 'message', 'read', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.recipientUid)
+        && isValidId(data.actorId)
+        && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 80
+        && isValidId(data.projectId)
+        && (!('taskId' in data) || (data.taskId is string && data.taskId.size() <= 128))
+        && data.type in ['assigned', 'mentioned', 'comment', 'due_soon', 'invited']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 400
+        && data.read is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidProject(data) {
+      return data.keys().hasAll(['id', 'name', 'description', 'color', 'icon', 'ownerId', 'archived', 'members', 'memberIds', 'memberProfiles', 'taskCounts', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'description', 'color', 'icon', 'deadline', 'ownerId', 'archived', 'members', 'memberIds', 'memberProfiles', 'taskCounts', 'shareToken', 'acceptedInviteId', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.description is string && data.description.size() <= 1000
+        && data.color is string && data.color.size() >= 4 && data.color.size() <= 20
+        && data.icon is string && data.icon.size() >= 1 && data.icon.size() <= 40
+        && (!('deadline' in data) || (data.deadline is string && data.deadline.size() <= 40))
+        && isValidId(data.ownerId)
+        && data.archived is bool
+        && data.members is map
+        && data.memberIds is list && data.memberIds.size() >= 1 && data.memberIds.size() <= 50 && data.memberIds[0] is string
+        && data.memberProfiles is map
+        && data.taskCounts is map
+        && (!('shareToken' in data) || (data.shareToken is string && data.shareToken.size() <= 128))
+        && (!('acceptedInviteId' in data) || (data.acceptedInviteId is string && data.acceptedInviteId.size() <= 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidColumn(data) {
+      return data.keys().hasAll(['id', 'projectId', 'title', 'order', 'isDoneColumn', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'projectId', 'title', 'order', 'wipLimit', 'isDoneColumn', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.projectId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 60
+        && data.order is number && data.order >= 0 && data.order <= 10000
+        && (!('wipLimit' in data) || (data.wipLimit is number && data.wipLimit >= 0 && data.wipLimit <= 500))
+        && data.isDoneColumn is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTask(data) {
+      return data.keys().hasAll(['id', 'projectId', 'columnId', 'status', 'title', 'description', 'priority', 'order', 'assignees', 'labels', 'subtasks', 'commentCount', 'attachmentCount', 'creatorId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'projectId', 'columnId', 'status', 'title', 'description', 'priority', 'order', 'assignees', 'labels', 'startDate', 'dueDate', 'subtasks', 'estimatedMinutes', 'commentCount', 'attachmentCount', 'attachments', 'coverColor', 'recurrence', 'blockedBy', 'trackedSeconds', 'timerRunningSince', 'creatorId', 'completedAt', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.projectId)
+        && isValidId(data.columnId)
+        && data.status is string && data.status.size() >= 1 && data.status.size() <= 60
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.description is string && data.description.size() <= 5000
+        && data.priority in ['Low', 'Medium', 'High', 'Urgent']
+        && data.order is number && data.order >= 0 && data.order <= 1000000
+        && data.assignees is list && data.assignees.size() <= 15 && (data.assignees.size() == 0 || data.assignees[0] is string)
+        && data.labels is list && data.labels.size() <= 10 && (data.labels.size() == 0 || data.labels[0] is string)
+        && (!('startDate' in data) || (data.startDate is string && data.startDate.size() <= 40))
+        && (!('dueDate' in data) || (data.dueDate is string && data.dueDate.size() <= 40))
+        && data.subtasks is list && data.subtasks.size() <= 30 && (data.subtasks.size() == 0 || data.subtasks[0] is map)
+        && (!('estimatedMinutes' in data) || (data.estimatedMinutes is number && data.estimatedMinutes >= 0 && data.estimatedMinutes <= 100000))
+        && data.commentCount is number && data.commentCount >= 0 && data.commentCount <= 100000
+        && data.attachmentCount is number && data.attachmentCount >= 0 && data.attachmentCount <= 1000
+        && (!('attachments' in data) || (data.attachments is list && data.attachments.size() <= 10 && (data.attachments.size() == 0 || data.attachments[0] is map)))
+        && (!('coverColor' in data) || (data.coverColor is string && data.coverColor.size() <= 20))
+        && (!('recurrence' in data) || data.recurrence in ['none', 'daily', 'weekly', 'monthly'])
+        && (!('blockedBy' in data) || (data.blockedBy is list && data.blockedBy.size() <= 10 && (data.blockedBy.size() == 0 || data.blockedBy[0] is string)))
+        && (!('trackedSeconds' in data) || (data.trackedSeconds is number && data.trackedSeconds >= 0 && data.trackedSeconds <= 10000000))
+        && (!('timerRunningSince' in data) || (data.timerRunningSince is string && data.timerRunningSince.size() <= 40))
+        && isValidId(data.creatorId)
+        && (!('completedAt' in data) || (data.completedAt is string && data.completedAt.size() <= 40))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidComment(data) {
+      return data.keys().hasAll(['id', 'projectId', 'taskId', 'authorId', 'authorName', 'body', 'mentions', 'reactions', 'edited', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'projectId', 'taskId', 'authorId', 'authorName', 'authorPhoto', 'body', 'mentions', 'reactions', 'edited', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.projectId)
+        && isValidId(data.taskId)
+        && isValidId(data.authorId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80
+        && (!('authorPhoto' in data) || (data.authorPhoto is string && data.authorPhoto.size() <= 500))
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 2000
+        && data.mentions is list && data.mentions.size() <= 10 && (data.mentions.size() == 0 || data.mentions[0] is string)
+        && data.reactions is map
+        && data.edited is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidActivityLog(data) {
+      return data.keys().hasAll(['id', 'projectId', 'actorId', 'actorName', 'action', 'details', 'createdAt'])
+        && data.keys().hasOnly(['id', 'projectId', 'taskId', 'actorId', 'actorName', 'actorPhoto', 'action', 'details', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.projectId)
+        && (!('taskId' in data) || (data.taskId is string && data.taskId.size() <= 128))
+        && isValidId(data.actorId)
+        && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 80
+        && (!('actorPhoto' in data) || (data.actorPhoto is string && data.actorPhoto.size() <= 500))
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 120
+        && data.details is string && data.details.size() <= 400
+        && data.createdAt is timestamp;
+    }
+
+    function isValidInvite(data) {
+      return data.keys().hasAll(['id', 'projectId', 'projectName', 'invitedEmail', 'role', 'invitedBy', 'invitedByName', 'status', 'createdAt'])
+        && data.keys().hasOnly(['id', 'projectId', 'projectName', 'invitedEmail', 'role', 'invitedBy', 'invitedByName', 'status', 'expiresAt', 'expiresAtMs', 'acceptedBy', 'acceptedAt', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.projectId)
+        && data.projectName is string && data.projectName.size() >= 1 && data.projectName.size() <= 100
+        && data.invitedEmail is string && data.invitedEmail.size() <= 160
+        && data.role in ['Admin', 'Member', 'Viewer']
+        && isValidId(data.invitedBy)
+        && data.invitedByName is string && data.invitedByName.size() >= 1 && data.invitedByName.size() <= 80
+        && data.status in ['pending', 'accepted', 'revoked']
+        && (!('expiresAt' in data) || (data.expiresAt is string && data.expiresAt.size() <= 40))
+        && (!('expiresAtMs' in data) || (data.expiresAtMs is number && data.expiresAtMs >= 0 && data.expiresAtMs <= 9999999999999))
+        && (!('acceptedBy' in data) || isValidId(data.acceptedBy))
+        && (!('acceptedAt' in data) || data.acceptedAt is timestamp)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPresence(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'lastActiveAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'lastActiveAt'])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
+        && data.lastActiveAt is timestamp;
+    }
+
+    function isValidSharedBoard(data) {
+      return data.keys().hasAll(['token', 'projectId', 'projectName', 'projectDescription', 'projectColor', 'enabled', 'createdBy', 'columns', 'tasks', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['token', 'projectId', 'projectName', 'projectDescription', 'projectColor', 'enabled', 'createdBy', 'columns', 'tasks', 'createdAt', 'updatedAt'])
+        && isValidId(data.token) && data.token.size() >= 20
+        && isValidId(data.projectId)
+        && data.projectName is string && data.projectName.size() >= 1 && data.projectName.size() <= 100
+        && data.projectDescription is string && data.projectDescription.size() <= 1000
+        && data.projectColor is string && data.projectColor.size() >= 4 && data.projectColor.size() <= 20
+        && data.enabled is bool
+        && isValidId(data.createdBy)
+        && data.columns is list && data.columns.size() <= 30 && (data.columns.size() == 0 || data.columns[0] is map)
+        && data.tasks is list && data.tasks.size() <= 150 && (data.tasks.size() == 0 || data.tasks[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+
+    match /users/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isSignedIn() && (existing().uid == request.auth.uid || isAdmin());
+      allow create: if isVerifiedOwner(uid)
+        && isValidId(uid)
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(uid)
+        && isValidId(uid)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'theme', 'showSampleProject', 'starredProjectIds', 'notificationPrefs', 'updatedAt']);
+      allow delete: if isVerifiedOwner(uid) && isValidId(uid);
+
+      match /private/info {
+        allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+        allow create: if isVerifiedOwner(uid)
+          && isValidId(uid)
+          && isValidUserPrivateInfo(incoming())
+          && incoming().uid == request.auth.uid
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(uid)
+          && isValidId(uid)
+          && isValidUserPrivateInfo(incoming())
+          && incoming().uid == existing().uid
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
+        allow delete: if isVerifiedOwner(uid) && isValidId(uid);
+      }
+
+      match /notifications/{notificationId} {
+        allow get: if isValidId(uid) && isValidId(notificationId) && isOwner(uid);
+        allow list: if isSignedIn() && existing().recipientUid == request.auth.uid && uid == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isValidId(uid)
+          && isValidId(notificationId)
+          && isValidNotification(incoming())
+          && incoming().id == notificationId
+          && incoming().recipientUid == uid
+          && incoming().actorId == request.auth.uid
+          && incoming().read == false
+          && incoming().createdAt == request.time
+          && isProjectMember(incoming().projectId);
+        allow update: if isVerifiedOwner(uid)
+          && isValidId(uid)
+          && isValidId(notificationId)
+          && isValidNotification(incoming())
+          && incoming().id == existing().id
+          && incoming().recipientUid == existing().recipientUid
+          && incoming().actorId == existing().actorId
+          && incoming().projectId == existing().projectId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+        allow delete: if isVerifiedOwner(uid) && isValidId(uid) && isValidId(notificationId);
+      }
+    }
+
+    match /projects/{projectId} {
+      allow get: if isValidId(projectId) && (
+        (isSignedIn() && request.auth.uid in existing().members) || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        (request.auth.uid in existing().memberIds) || isAdmin()
+      );
+      allow create: if isVerifiedUser()
+        && isValidId(projectId)
+        && isValidProject(incoming())
+        && incoming().id == projectId
+        && incoming().ownerId == request.auth.uid
+        && incoming().members[request.auth.uid] == 'Owner'
+        && incoming().members.size() == 1
+        && incoming().memberIds.size() == 1
+        && incoming().memberIds[0] == request.auth.uid
+        && incoming().archived == false
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(projectId)
+        && isValidProject(incoming())
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (
+            (existing().members[request.auth.uid] == 'Owner' || existing().members[request.auth.uid] == 'Admin')
+            && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'color', 'icon', 'deadline', 'archived', 'members', 'memberIds', 'memberProfiles', 'taskCounts', 'shareToken', 'updatedAt'])
+          ) ||
+          (
+            existing().members[request.auth.uid] == 'Member'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['taskCounts', 'updatedAt'])
+          ) ||
+          (
+            !(request.auth.uid in existing().members)
+            && ('acceptedInviteId' in incoming())
+            && isValidId(incoming().acceptedInviteId)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['members', 'memberIds', 'memberProfiles', 'acceptedInviteId', 'updatedAt'])
+            && exists(/databases/$(database)/documents/projects/$(projectId)/invites/$(incoming().acceptedInviteId))
+            && get(/databases/$(database)/documents/projects/$(projectId)/invites/$(incoming().acceptedInviteId)).data.status == 'pending'
+            && isInviteNotExpired(get(/databases/$(database)/documents/projects/$(projectId)/invites/$(incoming().acceptedInviteId)).data)
+            && getAfter(/databases/$(database)/documents/projects/$(projectId)/invites/$(incoming().acceptedInviteId)).data.status == 'accepted'
+            && getAfter(/databases/$(database)/documents/projects/$(projectId)/invites/$(incoming().acceptedInviteId)).data.acceptedBy == request.auth.uid
+            && incoming().members[request.auth.uid] == get(/databases/$(database)/documents/projects/$(projectId)/invites/$(incoming().acceptedInviteId)).data.role
+          )
+        );
+
+      allow delete: if isVerifiedUser()
+        && isValidId(projectId)
+        && (existing().members[request.auth.uid] == 'Owner' || isAdmin());
+
+      match /columns/{columnId} {
+        allow get: if isValidId(projectId) && isValidId(columnId) && (isProjectMember(projectId) || isAdmin());
+        allow list: if isSignedIn() && existing().projectId == projectId && (isProjectMember(projectId) || isAdmin());
+        allow create: if isValidId(projectId)
+          && isValidId(columnId)
+          && isValidColumn(incoming())
+          && incoming().id == columnId
+          && incoming().projectId == projectId
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isProjectAdminOrOwner(projectId) || isAdmin());
+        allow update: if isValidId(projectId)
+          && isValidId(columnId)
+          && isValidColumn(incoming())
+          && incoming().id == existing().id
+          && incoming().projectId == existing().projectId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (isProjectAdminOrOwner(projectId) || isAdmin())
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'order', 'wipLimit', 'isDoneColumn', 'updatedAt']);
+        allow delete: if isValidId(projectId) && isValidId(columnId) && (isProjectAdminOrOwner(projectId) || isAdmin());
+      }
+
+      match /tasks/{taskId} {
+        allow get: if isValidId(projectId) && isValidId(taskId) && (isProjectMember(projectId) || isAdmin());
+        allow list: if isSignedIn() && existing().projectId == projectId && (isProjectMember(projectId) || isAdmin());
+        allow create: if isValidId(projectId)
+          && isValidId(taskId)
+          && isValidTask(incoming())
+          && incoming().id == taskId
+          && incoming().projectId == projectId
+          && incoming().creatorId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (isProjectEditor(projectId) || isAdmin());
+        allow update: if isValidId(projectId)
+          && isValidId(taskId)
+          && isValidTask(incoming())
+          && incoming().id == existing().id
+          && incoming().projectId == existing().projectId
+          && incoming().creatorId == existing().creatorId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (isProjectEditor(projectId) || isAdmin())
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['columnId', 'status', 'title', 'description', 'priority', 'order', 'assignees', 'labels', 'startDate', 'dueDate', 'subtasks', 'estimatedMinutes', 'attachments', 'attachmentCount', 'coverColor', 'recurrence', 'blockedBy', 'trackedSeconds', 'timerRunningSince', 'completedAt', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['commentCount', 'updatedAt'])
+          );
+        allow delete: if isValidId(projectId) && isValidId(taskId) && (isProjectEditor(projectId) || isAdmin());
+
+        match /comments/{commentId} {
+          allow get: if isValidId(projectId) && isValidId(taskId) && isValidId(commentId) && (isProjectMember(projectId) || isAdmin());
+          allow list: if isSignedIn() && existing().projectId == projectId && existing().taskId == taskId && (isProjectMember(projectId) || isAdmin());
+          allow create: if isValidId(projectId)
+            && isValidId(taskId)
+            && isValidId(commentId)
+            && isValidComment(incoming())
+            && incoming().id == commentId
+            && incoming().projectId == projectId
+            && incoming().taskId == taskId
+            && incoming().authorId == request.auth.uid
+            && incoming().edited == false
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && (isProjectEditor(projectId) || isAdmin());
+          allow update: if isValidId(projectId)
+            && isValidId(taskId)
+            && isValidId(commentId)
+            && isValidComment(incoming())
+            && incoming().id == existing().id
+            && incoming().projectId == existing().projectId
+            && incoming().taskId == existing().taskId
+            && incoming().authorId == existing().authorId
+            && incoming().createdAt == existing().createdAt
+            && incoming().updatedAt == request.time
+            && (isProjectEditor(projectId) || isAdmin())
+            && (
+              (
+                existing().authorId == request.auth.uid
+                && incoming().edited == true
+                && incoming().diff(existing()).affectedKeys().hasOnly(['body', 'mentions', 'edited', 'updatedAt'])
+              ) ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['reactions', 'updatedAt'])
+            );
+          allow delete: if isValidId(projectId)
+            && isValidId(taskId)
+            && isValidId(commentId)
+            && ((isProjectEditor(projectId) && existing().authorId == request.auth.uid) || isProjectAdminOrOwner(projectId) || isAdmin());
+        }
+      }
+
+      match /activity/{activityId} {
+        allow get: if isValidId(projectId) && isValidId(activityId) && (isProjectMember(projectId) || isAdmin());
+        allow list: if isSignedIn() && existing().projectId == projectId && (isProjectMember(projectId) || isAdmin());
+        allow create: if isValidId(projectId)
+          && isValidId(activityId)
+          && isValidActivityLog(incoming())
+          && incoming().id == activityId
+          && incoming().projectId == projectId
+          && incoming().actorId == request.auth.uid
+          && incoming().createdAt == request.time
+          && (isProjectEditor(projectId) || isAdmin());
+        allow update, delete: if false;
+      }
+
+      match /invites/{inviteId} {
+        allow get: if isValidId(projectId) && isValidId(inviteId) && (
+          isProjectMember(projectId) ||
+          isAdmin() ||
+          (isVerifiedUser() && existing().status == 'pending' && isInviteNotExpired(existing()) && (existing().invitedEmail == '' || existing().invitedEmail == request.auth.token.email))
+        );
+        allow list: if isSignedIn() && existing().projectId == projectId && (isProjectAdminOrOwner(projectId) || isAdmin());
+        allow create: if isValidId(projectId)
+          && isValidId(inviteId)
+          && isValidInvite(incoming())
+          && incoming().id == inviteId
+          && incoming().projectId == projectId
+          && incoming().invitedBy == request.auth.uid
+          && incoming().status == 'pending'
+          && incoming().createdAt == request.time
+          && (isProjectAdminOrOwner(projectId) || isAdmin());
+        allow update: if isValidId(projectId)
+          && isValidId(inviteId)
+          && isValidInvite(incoming())
+          && incoming().id == existing().id
+          && incoming().projectId == existing().projectId
+          && incoming().invitedBy == existing().invitedBy
+          && incoming().role == existing().role
+          && incoming().createdAt == existing().createdAt
+          && existing().status == 'pending'
+          && (
+            (
+              (isProjectAdminOrOwner(projectId) || isAdmin())
+              && incoming().status == 'revoked'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+            ) ||
+            (
+              isVerifiedUser()
+              && isInviteNotExpired(existing())
+              && (existing().invitedEmail == '' || existing().invitedEmail == request.auth.token.email)
+              && incoming().status == 'accepted'
+              && incoming().acceptedBy == request.auth.uid
+              && incoming().acceptedAt == request.time
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'acceptedBy', 'acceptedAt'])
+            )
+          );
+        allow delete: if isValidId(projectId) && isValidId(inviteId) && (isProjectAdminOrOwner(projectId) || isAdmin());
+      }
+
+      match /presence/{uid} {
+        allow get: if isValidId(projectId) && isValidId(uid) && (isProjectMember(projectId) || isAdmin());
+        allow list: if isSignedIn() && (isProjectMember(projectId) || isAdmin());
+        allow create, update: if isValidId(projectId)
+          && isValidId(uid)
+          && isVerifiedOwner(uid)
+          && isValidPresence(incoming())
+          && incoming().uid == request.auth.uid
+          && incoming().lastActiveAt == request.time
+          && isProjectMember(projectId);
+        allow delete: if isValidId(projectId) && isValidId(uid) && isVerifiedOwner(uid);
+      }
+    }
+
+    match /sharedBoards/{shareToken} {
+      allow get: if isValidId(shareToken)
+        && shareToken.size() >= 20
+        && (existing().enabled == true || isProjectAdminOrOwner(existing().projectId) || isAdmin());
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(shareToken)
+        && shareToken.size() >= 20
+        && isValidSharedBoard(incoming())
+        && incoming().token == shareToken
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isProjectAdminOrOwner(incoming().projectId) || isAdmin());
+      allow update: if isVerifiedUser()
+        && isValidId(shareToken)
+        && isValidSharedBoard(incoming())
+        && incoming().token == existing().token
+        && incoming().projectId == existing().projectId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['projectName', 'projectDescription', 'projectColor', 'enabled', 'columns', 'tasks', 'updatedAt'])
+        && (isProjectAdminOrOwner(existing().projectId) || isAdmin());
+      allow delete: if isVerifiedUser()
+        && isValidId(shareToken)
+        && (isProjectAdminOrOwner(existing().projectId) || isAdmin());
+    }
+  }
+}
