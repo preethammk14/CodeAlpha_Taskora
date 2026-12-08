@@ -1,83 +1,122 @@
-# Taskora — Collaborative Project Management Platform
+🚀 Taskora – Plan. Collaborate. Achieve.
 
-Taskora combines the tactile fluidity of Trello Kanban boards (swimlanes, WIP limits, cover colors, quick-add) with structured Asana-style views (List, Calendar, Timeline), real-time Firestore sync, AI-assisted Smart Add & weekly summaries, productivity timers/recurrence/dependencies, and installable PWA offline caching.
+A Smart Real-Time Project Management & Productivity Platform
 
-## Tech Stack
-- **Frontend**: React 19, TypeScript, Vite, Tailwind CSS v4, `@dnd-kit`, `chart.js`, `canvas-confetti`, `lucide-react`, `vite-plugin-pwa`
-- **Backend / Database**: Firebase Authentication (Google Sign-In + Email/Password), Cloud Firestore real-time listeners, and Express / Vercel serverless API (`/api/ai`) using `@google/genai`
+Taskora is a modern, collaborative project management platform designed to simplify task organization, team collaboration, and productivity tracking. Inspired by tools like Trello and Asana, Taskora combines intuitive Kanban boards, structured project views, real-time synchronization, and AI-powered productivity features into one unified workspace.
 
----
+This project was developed as part of my CodeAlpha Full Stack Web Development Internship as an assigned internship task. It demonstrates practical experience in developing modern web applications, integrating cloud databases, implementing authentication, building real-time collaboration features, and incorporating AI-powered functionalities.
 
-## 1. Environment Variables
-Copy `.env.example` to `.env` for local development, and configure the same keys on Vercel:
-- **Server-side only**:
-  - `GEMINI_API_KEY`: Gemini API key used exclusively inside `/api/ai.ts` (never exposed to browser code)
-  - `APP_URL`: Hosted application URL
-- **Client Web SDK (`VITE_*`)** (also falls back to `firebase-applet-config.json` when present):
-  - `VITE_FIREBASE_API_KEY`
-  - `VITE_FIREBASE_AUTH_DOMAIN`
-  - `VITE_FIREBASE_PROJECT_ID`
-  - `VITE_FIREBASE_STORAGE_BUCKET`
-  - `VITE_FIREBASE_MESSAGING_SENDER_ID`
-  - `VITE_FIREBASE_APP_ID`
-  - `VITE_FIREBASE_FIRESTORE_DATABASE_ID`
+🚀 Key Features
 
----
+- Project Management: Create, organize, and manage multiple projects in a centralized workspace.
+- Kanban Boards: Visualize tasks through customizable workflow columns and interactive task cards.
+- Drag-and-Drop Functionality: Easily move tasks between different workflow stages.
+- Multiple Project Views: Switch between Kanban, List, Calendar, and Timeline views.
+- Real-Time Synchronization: Instantly synchronize project updates and task changes using Firebase Firestore.
+- AI-Powered Smart Add: Create tasks more efficiently using AI-assisted task input.
+- AI Weekly Summaries: Generate AI-powered weekly productivity summaries.
+- Team Collaboration: Invite members, manage project roles, and collaborate within shared workspaces.
+- Task Assignment: Assign tasks to team members and organize responsibilities.
+- Task Dependencies: Link related tasks and manage task execution order.
+- Priority Management: Organize tasks using priority levels and workflow status.
+- Productivity Timer: Track time spent working on individual tasks.
+- Recurring Tasks: Configure tasks to repeat automatically.
+- Work-in-Progress Limits: Set limits for workflow columns to improve task management.
+- Activity Tracking: Monitor project activities and team updates.
+- Notifications: Stay updated with project invitations and task-related activities.
+- Data Export: Export project information through CSV and PDF formats.
+- Progress Tracking: Monitor project progress and productivity through visual insights.
+- Dark & Light Themes: Choose between different appearance modes.
+- Progressive Web App (PWA): Install Taskora as an application and access supported features with offline caching.
+- Responsive Design: Optimized interface for different screen sizes.
 
-## 2. Firebase Setup
-1. Open the [Firebase Console](https://console.firebase.google.com/) and select your project.
-2. **Authentication**:
-   - Go to **Authentication → Sign-in method** and enable **Google** and **Email/Password**.
-   - Under **Authentication → Settings → Authorized domains**, add `localhost` and your production domain (e.g. `taskora-app.vercel.app`).
-3. **Cloud Firestore**:
-   - Ensure Firestore is created in your project and deploy security rules and composite indexes:
-     ```bash
-     npm install -g firebase-tools
-     firebase login
-     firebase use <your-project-id>
-     firebase deploy --only firestore:rules,firestore:indexes
-     ```
+🛠️ Technology Stack
 
----
+Category| Technologies
+Frontend| React 19, TypeScript
+Styling| Tailwind CSS v4
+Build Tool| Vite
+Drag & Drop| @dnd-kit
+Database| Firebase Cloud Firestore
+Authentication| Firebase Authentication
+Backend API| Node.js, Express, Vercel Serverless Functions
+AI Integration| Google Gemini API (@google/genai)
+Charts| Chart.js
+Icons| Lucide React
+PWA| Vite PWA Plugin
+Deployment| Vercel
+Version Control| Git & GitHub
 
-## 3. Local Development
-```bash
-npm install
-cp .env.example .env
-# Fill in GEMINI_API_KEY and VITE_FIREBASE_* variables in .env
-npm run dev
-```
+🤖 AI-Powered Capabilities
 
----
+Taskora integrates Google's Gemini API to enhance productivity through intelligent assistance.
 
-## 4. Deploying to Vercel via GitHub
-1. Push your repository to GitHub (`node_modules/`, `dist/`, and `.env*` are ignored via `.gitignore`).
-2. Import the repository in [Vercel](https://vercel.com/new) — `vercel.json` routes `/api/*` to serverless functions (`api/ai.ts`) and all other paths to `index.html`.
-3. Add `GEMINI_API_KEY` and all `VITE_FIREBASE_*` environment variables under **Project Settings → Environment Variables**.
-4. Deploy, copy your `.vercel.app` domain, and add it to **Firebase Console → Authentication → Settings → Authorized domains**.
+- Smart Add: Simplifies task creation using AI-assisted input.
+- Weekly AI Summary: Provides summarized insights into weekly productivity and project activities.
 
-> **Note on static-only hosts (e.g. GitHub Pages):** Core Firebase client features, offline PWA caching, and CSV/PDF exports work on static hosts, but `/api/ai` (Smart Add & AI Weekly Summary) requires a Node/serverless runtime such as Vercel or `server.ts`.
+These capabilities help reduce manual effort and make project planning more efficient.
 
----
+👥 Collaboration & Productivity
 
-## 5. Required Firestore Composite Indexes (`firestore.indexes.json`)
-- `projects`: `memberIds` (`ARRAY_CONTAINS`) + `updatedAt` (`DESC`)
-- `columns`: `projectId` (`ASC`) + `order` (`ASC`)
-- `tasks`: `projectId` (`ASC`) + `columnId` (`ASC`) + `order` (`ASC`)
-- `tasks`: `projectId` (`ASC`) + `dueDate` (`ASC`)
-- `comments`: `projectId` (`ASC`) + `taskId` (`ASC`) + `createdAt` (`ASC`)
-- `activity`: `projectId` (`ASC`) + `createdAt` (`DESC`)
-- `notifications`: `recipientUid` (`ASC`) + `createdAt` (`DESC`)
-- `invites`: `projectId` (`ASC`) + `status` (`ASC`) + `createdAt` (`DESC`)
+Taskora focuses on making teamwork more organized and efficient through:
 
----
+- Shared project workspaces.
+- Team member invitations and role-based access.
+- Live presence indicators.
+- Read-only project sharing through secure share links.
+- Task dependencies and recurring schedules.
+- Live task time tracking.
+- Project activity monitoring.
 
-## 6. Post-Deploy Verification Checklist
-- [ ] Google Sign-In & Email registration/login work on the production domain.
-- [ ] Light, Dark, and Auto themes switch immediately and persist across reloads with no flash.
-- [ ] Sample Project ("Taskora Q2 Launch") loads cleanly without writing sample data to Firestore.
-- [ ] Smart Add and AI Weekly Summary work cleanly via `/api/ai` when `GEMINI_API_KEY` is configured.
-- [ ] Drag-and-drop, assignee swimlanes, WIP limits, recurring tasks, dependencies, and live time tracking persist cleanly.
-- [ ] Invites with expiry links, role matrix, live presence avatars, and `?share=<token>` read-only boards work end to end.
-- [ ] CSV export, print-to-PDF export, and PWA manifest/install prompt function smoothly across 320px–1440px.
+📊 Project Management Views
 
+Taskora offers multiple ways to organize and visualize project activities:
+
+1. Kanban View: Manage tasks through interactive workflow boards.
+2. List View: View tasks in a structured list.
+3. Calendar View: Organize tasks according to their deadlines.
+4. Timeline View: Understand project schedules and task progression.
+
+🔐 Security & Data Management
+
+- Firebase Authentication with Google Sign-In and Email/Password.
+- Cloud Firestore for real-time application data.
+- Firestore security rules for controlled data access.
+- Role-based project permissions.
+- Server-side handling of Gemini API credentials.
+- Environment-based configuration for sensitive credentials.
+
+🌐 Live Demo
+
+Explore Taskora:
+https://taskora-sooty.vercel.app
+
+💻 GitHub Repository
+
+https://github.com/preethammk14/CodeAlpha_Taskora
+
+🎯 Project Objective
+
+The primary objective of Taskora is to develop a centralized project management solution that simplifies task organization, improves team collaboration, and enhances productivity through real-time updates and AI-powered assistance.
+
+Through this project, I gained practical experience in modern frontend development, Firebase integration, real-time database management, authentication, API development, AI integration, and deploying full-stack applications.
+
+👨‍💻 Developer
+
+Preetham M K
+
+Computer Science Engineering Student
+
+- GitHub: https://github.com/preethammk14
+
+📜 Internship Acknowledgement
+
+This project was developed and submitted as part of the CodeAlpha Full Stack Web Development Internship Program.
+
+I sincerely thank CodeAlpha for providing this opportunity to work on practical development tasks and strengthen my technical skills through real-world application development.
+
+
+
+⭐ If you find this project interesting, don't forget to star the repository!
+
+Taskora – Plan. Collaborate. Achieve.
